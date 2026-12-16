@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Name Picker</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --ink: #1f2a44;
+    --muted: #6b7591;
+    --accent: #3b5bdb;
+    --accent-dark: #2f49b3;
+    --danger: #d6336c;
+    --line: #dde2ee;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 1.25rem; margin: 0 12px 0 0; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .spacer { flex: 1; }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    padding: 8px 14px;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: var(--accent-dark); }
+  button.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .icon-btn { padding: 8px 12px; }
+  main { flex: 1; padding: 16px; overflow: auto; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .controls {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    justify-content: center; margin-bottom: 16px;
+  }
+  .controls label { color: var(--muted); }
+  input[type=number] { width: 70px; font: inherit; padding: 7px; border-radius: 10px; border: 1px solid var(--line); text-align: center; }
+  select { font: inherit; padding: 7px; border-radius: 10px; border: 1px solid var(--line); background: #fff; }
+  .muted { color: var(--muted); }
+  .center { text-align: center; }
+
+  /* Wheel */
+  .wheel-layout { display: flex; gap: 20px; justify-content: center; align-items: flex-start; flex-wrap: wrap; }
+  .wheel-wrap { position: relative; width: min(78vh, 92vw, 640px); aspect-ratio: 1; }
+  #wheel { width: 100%; height: 100%; display: block; cursor: pointer; }
+  .pointer {
+    position: absolute; left: 50%; top: -6px; transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 18px solid transparent; border-right: 18px solid transparent;
+    border-top: 34px solid var(--ink);
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,.25));
+    pointer-events: none;
+  }
+  .side {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 14px; width: 240px; max-height: 640px; overflow: auto;
+  }
+  .side h3 { margin: 0 0 8px; font-size: 1rem; }
+  .side ul { margin: 0; padding-left: 18px; }
+  .side li { margin: 2px 0; }
+  .side .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+
+  /* Result overlay */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(20, 28, 50, 0.55);
+    display: none; align-items: center; justify-content: center; z-index: 10; padding: 16px;
+  }
+  .overlay.show { display: flex; }
+  .result-card {
+    background: var(--card); border-radius: 20px; padding: 28px 36px; text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,.3); max-width: 90vw;
+    animation: pop .35s ease-out;
+  }
+  @keyframes pop { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .result-name { font-size: clamp(2.5rem, 9vw, 5.5rem); font-weight: 800; margin: 8px 0 20px; color: var(--accent); word-break: break-word; }
+  .result-card .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+  /* Pick X boxes */
+  .boxes { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+  .box {
+    background: var(--card); border: 3px solid var(--accent); border-radius: 16px;
+    min-width: 170px; padding: 26px 22px; text-align: center;
+    font-size: clamp(1.4rem, 3.5vw, 2.4rem); font-weight: 700;
+  }
+  .box .num { display: block; font-size: 0.9rem; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+  .box.settled { animation: pop .3s ease-out; }
+
+  /* Groups */
+  .groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .group {
+    background: var(--card); border-radius: 16px; padding: 14px 16px; border-top: 8px solid var(--accent);
+    animation: pop .3s ease-out;
+  }
+  .group h3 { margin: 0 0 8px; }
+  .group ul { margin: 0; padding-left: 20px; font-size: 1.2rem; }
+  .group li { margin: 3px 0; }
+
+  /* Setup */
+  .setup-card {
+    background: var(--card); border-radius: 20px; padding: 22px; width: min(900px, 96vw);
+    max-height: 94vh; overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.3);
+  }
+  .setup-card h2 { margin-top: 0; }
+  .setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .setup-grid { grid-template-columns: 1fr; } }
+  textarea, input[type=text] {
+    width: 100%; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line);
+  }
+  textarea { height: 260px; resize: vertical; font-size: 0.95rem; }
+  .step { font-weight: 700; margin: 0 0 6px; }
+  .note { font-size: 0.9rem; color: var(--muted); margin: 6px 0; }
+  .warn { color: var(--danger); font-size: 0.9rem; }
+  .link-out { margin-top: 14px; padding: 14px; background: var(--bg); border-radius: 12px; }
+  .link-out input { font-size: 0.85rem; }
+  .empty {
+    max-width: 520px; margin: 40px auto; text-align: center; background: var(--card);
+    padding: 30px; border-radius: 20px; border: 1px solid var(--line);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="title">Name Picker</h1>
+  <div class="tabs">
+    <button class="tab active" data-tab="wheel">Wheel</button>
+    <button class="tab" data-tab="pick">Pick Students</button>
+    <button class="tab" data-tab="groups">Groups</button>
+  </div>
+  <div class="spacer"></div>
+  <button class="icon-btn" id="muteBtn" title="Sound on/off">🔊 Sound</button>
+  <a id="newTab" target="_blank" rel="noopener"><button class="icon-btn" title="Open full screen in a new tab">⛶ New tab</button></a>
+  <button class="icon-btn" id="setupBtn">⚙ Setup</button>
+</header>
+
+<main>
+  <div id="emptyState" class="empty" style="display:none">
+    <h2>No names yet</h2>
+    <p class="muted">Click <b>Setup</b> to paste your class roster.</p>
+    <button class="primary" id="emptySetup">Open Setup</button>
+  </div>
+
+  <!-- WHEEL -->
+  <section class="panel active" id="panel-wheel">
+    <div class="controls">
+      <button class="primary" id="spinBtn" style="font-size:1.15rem;padding:10px 26px">Spin!</button>
+      <span class="muted" id="wheelCount"></span>
+    </div>
+    <div class="wheel-layout">
+      <div class="wheel-wrap">
+        <canvas id="wheel"></canvas>
+        <div class="pointer"></div>
+      </div>
+      <div class="side">
+        <div class="row">
+          <button id="undoBtn" disabled>↶ Undo remove</button>
+          <button id="resetBtn">Reset wheel</button>
+        </div>
+        <h3>Removed (<span id="removedCount">0</span>)</h3>
+        <ul id="removedList"></ul>
+        <p class="note">Click a removed name to put it back.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- PICK X -->
+  <section class="panel" id="panel-pick">
+    <div class="controls">
+      <label>Pick</label>
+      <input type="number" id="pickCount" min="1" value="3">
+      <label>students from</label>
+      <select id="pickSource">
+        <option value="all">the whole class</option>
+        <option value="wheel">names still on the wheel</option>
+      </select>
+      <button class="primary" id="pickBtn">Pick!</button>
+    </div>
+    <div class="boxes" id="boxes"></div>
+  </section>
+
+  <!-- GROUPS -->
+  <section class="panel" id="panel-groups">
+    <div class="controls">
+      <label>Make</label>
+      <select id="groupMode">
+        <option value="size">groups of</option>
+        <option value="count">this many teams:</option>
+      </select>
+      <input type="number" id="groupNum" min="1" value="4">
+      <label>from</label>
+      <select id="groupSource">
+        <option value="all">the whole class</option>
+        <option value="wheel">names still on the wheel</option>
+      </select>
+      <button class="primary" id="groupBtn">Make groups</button>
+    </div>
+    <div class="groups" id="groups"></div>
+  </section>
+</main>
+
+<!-- Result popup -->
+<div class="overlay" id="resultOverlay">
+  <div class="result-card">
+    <div class="muted">The wheel picked…</div>
+    <div class="result-name" id="resultName"></div>
+    <div class="row">
+      <button class="danger" id="removeBtn">Remove from wheel</button>
+      <button id="keepBtn">Keep on wheel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Setup -->
+<div class="overlay" id="setupOverlay">
+  <div class="setup-card">
+    <h2>Setup</h2>
+    <div class="setup-grid">
+      <div>
+        <p class="step">1. Paste your roster</p>
+        <textarea id="pasteBox" placeholder="Copy rows from your roster or gradebook and paste them here. Rows like:&#10;1  5044237  Smith, Jacob  11  F ...&#10;&#10;A plain list (one name per line) works too."></textarea>
+        <div style="margin-top:8px"><button class="primary" id="cleanBtn">Clean up names →</button></div>
+        <p class="note">Everything stays on this computer. Nothing you paste is sent anywhere.</p>
+      </div>
+      <div>
+        <p class="step">2. Check the names (one per line, edit freely)</p>
+        <textarea id="namesBox" placeholder="Cleaned names appear here."></textarea>
+        <p class="note" id="cleanInfo"></p>
+      </div>
+    </div>
+    <p class="step" style="margin-top:14px">3. Name this list (optional)</p>
+    <input type="text" id="titleBox" placeholder="e.g. Period 3">
+    <div class="controls" style="justify-content:flex-start;margin-top:14px">
+      <button class="primary" id="makeLinkBtn">Use these names &amp; make link</button>
+      <button id="closeSetup">Close</button>
+    </div>
+    <div class="link-out" id="linkOut" style="display:none">
+      <p class="step">4. Your link</p>
+      <input type="text" id="linkBox" readonly>
+      <div style="margin-top:8px"><button id="copyBtn">Copy link</button> <span class="note" id="copyMsg"></span></div>
+      <p class="note">In Google Sites: <b>Insert → Embed → By URL</b>, paste this link, and choose <b>Whole page</b>. Make one link per class.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- State ----------
+  let allNames = [];      // full class list
+  let wheelNames = [];    // names currently on the wheel
+  let removed = [];       // removed names, in order
+  let listTitle = '';
+  let muted = false;
+
+  const $ = id => document.getElementById(id);
+
+  // ---------- Link format: #names=Jacob_S.,Josephine_N.&title=Period_3 ----------
+  function encodeName(s) {
+    return encodeURIComponent(s.replace(/,/g, ' ').trim().replace(/ /g, '_')).replace(/%2E/g, '.');
+  }
+  function decodeName(s) {
+    try { return decodeURIComponent(s).replace(/_/g, ' ').trim(); } catch (e) { return ''; }
+  }
+  function readLink() {
+    const raw = (location.hash.slice(1) || location.search.slice(1));
+    const out = { names: [], title: '' };
+    raw.split('&').forEach(part => {
+      const eq = part.indexOf('=');
+      if (eq < 0) return;
+      const key = part.slice(0, eq), val = part.slice(eq + 1);
+      if (key === 'names') out.names = val.split(',').map(decodeName).filter(Boolean);
+      if (key === 'title') out.title = decodeName(val);
+    });
+    return out;
+  }
+  function buildHash(names, title) {
+    let h = 'names=' + names.map(encodeName).join(',');
+    if (title) h += '&title=' + encodeName(title);
+    return h;
+  }
+
+  // ---------- Roster cleanup ----------
+  const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v']);
+  const NAME_FIELD = /^\s*([A-Za-zÀ-ÿ'’.\- ]+?)\s*,\s*([A-Za-zÀ-ÿ'’.\- ]+?)\s*$/;
+
+  function titleCase(w) {
+    // Fix ALL-CAPS or all-lowercase words; leave mixed case alone (e.g. McDonald)
+    if (w === w.toUpperCase() || w === w.toLowerCase()) {
+      return w.toLowerCase().replace(/(^|[-'’])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
+    }
+    return w;
+  }
+  function lastParts(last) {
+    return last.split(/[\s\-]+/).map(p => p.replace(/[.']/g, '')).filter(p => p && !SUFFIXES.has(p.toLowerCase()));
+  }
+  function makeEntry(first, last) {
+    first = titleCase(first.trim().split(/\s+/)[0] || '');
+    const parts = lastParts(last);
+    if (!first) return null;
+    return { first, parts };
+  }
+  function display(e, extra) {
+    if (!e.parts.length) return e.first;
+    if (extra && e.parts.length === 1) {
+      const p = titleCase(e.parts[0]);
+      return e.first + ' ' + p.slice(0, 1 + extra) + '.';
+    }
+    return e.first + ' ' + e.parts.map(p => p[0].toUpperCase() + '.').join('');
+  }
+
+  function parseRoster(text) {
+    const lines = text.split(/\r?\n/);
+    const entries = [];
+    let skipped = 0;
+    // Pass 1: look for "Last, First" fields (tab-separated roster rows)
+    lines.forEach(line => {
+      if (!line.trim()) return;
+      const fields = line.split('\t');
+      let found = null;
+      for (const f of fields) {
+        const m = f.match(NAME_FIELD);
+        if (m && /[A-Za-zÀ-ÿ]{2}/.test(m[1])) { found = makeEntry(m[2], m[1]); break; }
+      }
+      if (found) entries.push(found);
+      else skipped++;
+    });
+    // Pass 2: no "Last, First" anywhere -> treat each line as "First Last"
+    if (!entries.length) {
+      skipped = 0;
+      lines.forEach(line => {
+        const words = line.replace(/[^A-Za-zÀ-ÿ'’\- ]/g, ' ').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return;
+        const e = makeEntry(words[0], words.length > 1 ? words[words.length - 1] : '');
+        if (e) entries.push(e);
+      });
+    }
+    // Make duplicates unique by adding more letters of the last name
+    const names = entries.map(e => display(e, 0));
+    const groups = {};
+    names.forEach((n, i) => (groups[n] = groups[n] || []).push(i));
+    const dupNotes = [];
+    Object.values(groups).filter(g => g.length > 1).forEach(g => {
+      // Add letters until different last names look different
+      const lastKey = i => entries[i].parts.join(' ').toLowerCase();
+      const distinctLasts = new Set(g.map(lastKey)).size;
+      let tries = g.map(i => names[i]);
+      for (let extra = 1; extra < 12 && new Set(tries).size < distinctLasts; extra++) {
+        tries = g.map(i => display(entries[i], extra));
+      }
+      g.forEach((i, k) => names[i] = tries[k]);
+      // Students with truly identical names get numbers
+      const seen = {};
+      g.forEach(i => (seen[names[i]] = seen[names[i]] || []).push(i));
+      Object.values(seen).filter(s => s.length > 1).forEach(s => s.forEach((i, k) => names[i] += ' ' + (k + 1)));
+      dupNotes.push(g.map(i => names[i]).join(' / '));
+    });
+    return { names, skipped, dupNotes };
+  }
+
+  // ---------- Sound (generated, no files) ----------
+  let audio = null;
+  function ctx() {
+    if (!audio) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audio = new AC();
+    }
+    if (audio.state === 'suspended') audio.resume();
+    return audio;
+  }
+  function tone(freq, start, dur, type, vol) {
+    const a = ctx(); if (!a || muted) return;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    const t = a.currentTime + start;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  const tick = () => tone(1400, 0, 0.035, 'square', 0.08);
+  function chime() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.11, 0.6, 'triangle', 0.22));
+  }
+
+  // ---------- Wheel ----------
+  const COLORS = ['#3b5bdb', '#f08c00', '#2b8a3e', '#e03131', '#7048e8', '#1098ad', '#d6336c', '#5c940d', '#e8590c', '#1971c2'];
+  const canvas = $('wheel');
+  const g2 = canvas.getContext('2d');
+  let rotation = 0;
+  let spinning = false;
+  let lastPicked = null;
+
+  function sliceColor(i, n) {
+    let c = i % COLORS.length;
+    if (n > 1 && i === n - 1 && c === 0) c = 1 + (i % (COLORS.length - 1)); // avoid same color touching
+    return COLORS[c];
+  }
+
+  function drawWheel() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const size = Math.max(50, Math.round(rect.width * dpr));
+    if (canvas.width !== size) { canvas.width = size; canvas.height = size; }
+    const c = size / 2, r = c - 6 * dpr;
+    g2.clearRect(0, 0, size, size);
+    const n = wheelNames.length;
+    if (!n) {
+      g2.beginPath(); g2.arc(c, c, r, 0, Math.PI * 2); g2.fillStyle = '#e9ecf5'; g2.fill();
+      g2.fillStyle = '#6b7591'; g2.font = `${20 * dpr}px sans-serif`; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+      g2.fillText(allNames.length ? 'Wheel is empty — click Reset' : 'No names yet', c, c);
+      return;
+    }
+    const seg = Math.PI * 2 / n;
+    for (let i = 0; i < n; i++) {
+      const a0 = rotation + i * seg;
+      g2.beginPath(); g2.moveTo(c, c);
+      g2.arc(c, c, r, a0, a0 + seg);
+      g2.closePath();
+      g2.fillStyle = n === 1 ? COLORS[0] : sliceColor(i, n);
+      g2.fill();
+      g2.strokeStyle = '#fff'; g2.lineWidth = 2 * dpr; g2.stroke();
+
+      // label
+      g2.save();
+      g2.translate(c, c);
+      g2.rotate(a0 + seg / 2);
+      g2.fillStyle = '#fff';
+      g2.textAlign = 'right'; g2.textBaseline = 'middle';
+      const maxW = r * 0.72;
+      let fs = Math.min(r * 0.11, (seg * r * 0.62) * 0.8, 34 * dpr);
+      g2.font = `700 ${fs}px "Segoe UI", Roboto, sans-serif`;
+      const w = g2.measureText(wheelNames[i]).width;
+      if (w > maxW) { fs *= maxW / w; g2.font = `700 ${fs}px "Segoe UI", Roboto, sans-serif`; }
+      g2.shadowColor = 'rgba(0,0,0,.35)'; g2.shadowBlur = 3 * dpr;
+      g2.fillText(wheelNames[i], r - 14 * dpr, 0);
+      g2.restore();
+    }
+    // hub
+    g2.beginPath(); g2.arc(c, c, r * 0.09, 0, Math.PI * 2);
+    g2.fillStyle = '#fff'; g2.fill();
+    g2.lineWidth = 4 * dpr; g2.strokeStyle = '#1f2a44'; g2.stroke();
+  }
+
+  function indexAtPointer(rot) {
+    const n = wheelNames.length;
+    const seg = Math.PI * 2 / n;
+    let a = (-Math.PI / 2 - rot) % (Math.PI * 2);
+    if (a < 0) a += Math.PI * 2;
+    return Math.floor(a / seg) % n;
+  }
+
+  function spin() {
+    if (spinning || !wheelNames.length) return;
+    ctx();
+    spinning = true;
+    $('spinBtn').disabled = true;
+    const n = wheelNames.length;
+    const seg = Math.PI * 2 / n;
+    const target = Math.floor(Math.random() * n);
+    const within = (0.15 + Math.random() * 0.7) * seg;
+    // pointer angle (-90°) should land at target*seg + within
+    let finalRot = -Math.PI / 2 - (target * seg + within);
+    const turns = 5 + Math.floor(Math.random() * 3);
+    while (finalRot < rotation + turns * Math.PI * 2) finalRot += Math.PI * 2;
+    const start = rotation, dist = finalRot - start;
+    const dur = 5200 + Math.random() * 1200;
+    const t0 = performance.now();
+    let lastIdx = indexAtPointer(start);
+    function frame(now) {
+      const t = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - t, 4);
+      rotation = start + dist * e;
+      const idx = indexAtPointer(rotation);
+      if (idx !== lastIdx) { tick(); lastIdx = idx; }
+      drawWheel();
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        rotation = rotation % (Math.PI * 2);
+        spinning = false;
+        $('spinBtn').disabled = false;
+        lastPicked = wheelNames[indexAtPointer(rotation)];
+        chime();
+        $('resultName').textContent = lastPicked;
+        $('resultOverlay').classList.add('show');
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function removeName(name) {
+    const i = wheelNames.indexOf(name);
+    if (i < 0) return;
+    wheelNames.splice(i, 1);
+    removed.push(name);
+    refreshWheelUI();
+  }
+  function restoreName(name) {
+    const i = removed.lastIndexOf(name);
+    if (i < 0) return;
+    removed.splice(i, 1);
+    // put it back in its original class-list position
+    const order = allNames.indexOf(name);
+    let pos = wheelNames.findIndex(w => allNames.indexOf(w) > order);
+    if (pos < 0) pos = wheelNames.length;
+    wheelNames.splice(pos, 0, name);
+    refreshWheelUI();
+  }
+  function refreshWheelUI() {
+    $('wheelCount').textContent = wheelNames.length + ' of ' + allNames.length + ' names on the wheel';
+    $('removedCount').textContent = removed.length;
+    const ul = $('removedList'); ul.innerHTML = '';
+    removed.forEach(n => {
+      const li = document.createElement('li');
+      li.textContent = n; li.style.cursor = 'pointer'; li.title = 'Put back on the wheel';
+      li.onclick = () => restoreName(n);
+      ul.appendChild(li);
+    });
+    $('undoBtn').disabled = !removed.length;
+    $('spinBtn').disabled = spinning || !wheelNames.length;
+    drawWheel();
+  }
+
+  // ---------- Helpers ----------
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  const source = sel => ($(sel).value === 'wheel' ? wheelNames : allNames);
+
+  // ---------- Pick X ----------
+  let picking = false;
+  function pickStudents() {
+    if (picking) return;
+    const pool = source('pickSource');
+    const box = $('boxes');
+    box.innerHTML = '';
+    if (!pool.length) { box.innerHTML = '<p class="muted">No names to pick from.</p>'; return; }
+    ctx();
+    const k = Math.max(1, Math.min(parseInt($('pickCount').value, 10) || 1, pool.length));
+    $('pickCount').value = k;
+    const chosen = shuffle(pool).slice(0, k);
+    const els = chosen.map((_, i) => {
+      const d = document.createElement('div');
+      d.className = 'box';
+      d.innerHTML = `<span class="num">#${i + 1}</span><span class="nm"></span>`;
+      box.appendChild(d);
+      return d;
+    });
+    picking = true; $('pickBtn').disabled = true;
+    const t0 = performance.now(), dur = 1400;
+    let lastTick = 0;
+    (function frame(now) {
+      const t = now - t0;
+      if (t < dur) {
+        if (now - lastTick > 70 + t / 12) {
+          els.forEach(d => d.querySelector('.nm').textContent = pool[Math.floor(Math.random() * pool.length)]);
+          tick(); lastTick = now;
+        }
+        requestAnimationFrame(frame);
+      } else {
+        els.forEach((d, i) => { d.querySelector('.nm').textContent = chosen[i]; d.classList.add('settled'); });
+        chime();
+        picking = false; $('pickBtn').disabled = false;
+      }
+    })(t0);
+  }
+
+  // ---------- Groups ----------
+  function makeGroups() {
+    const pool = shuffle(source('groupSource'));
+    const out = $('groups');
+    out.innerHTML = '';
+    if (!pool.length) { out.innerHTML = '<p class="muted">No names to group.</p>'; return; }
+    ctx();
+    const num = Math.max(1, parseInt($('groupNum').value, 10) || 1);
+    let count;
+    if ($('groupMode').value === 'size') count = Math.max(1, Math.round(pool.length / num)); // closest to the size asked for
+    else count = Math.min(num, pool.length);
+    const groups = Array.from({ length: count }, () => []);
+    pool.forEach((n, i) => groups[i % count].push(n)); // leftovers spread out, sizes differ by at most 1
+    groups.forEach((g, i) => {
+      const d = document.createElement('div');
+      d.className = 'group';
+      d.style.borderTopColor = COLORS[i % COLORS.length];
+      d.style.animationDelay = (i * 0.05) + 's';
+      const h = document.createElement('h3');
+      h.textContent = ($('groupMode').value === 'size' ? 'Group ' : 'Team ') + (i + 1);
+      const ul = document.createElement('ul');
+      g.forEach(n => { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); });
+      d.append(h, ul);
+      out.appendChild(d);
+    });
+    chime();
+  }
+
+  // ---------- Setup ----------
+  function openSetup() {
+    $('namesBox').value = allNames.join('\n');
+    $('titleBox').value = listTitle;
+    $('setupOverlay').classList.add('show');
+    if (allNames.length) showLink();
+  }
+  function showLink() {
+    const url = location.origin + location.pathname + '#' + buildHash(allNames, listTitle);
+    $('linkBox').value = url;
+    $('linkOut').style.display = 'block';
+    $('copyMsg').textContent = '';
+  }
+  function cleanUp() {
+    const text = $('pasteBox').value;
+    if (!text.trim()) { $('cleanInfo').textContent = 'Paste something on the left first.'; return; }
+    const res = parseRoster(text);
+    $('namesBox').value = res.names.join('\n');
+    let info = `Found ${res.names.length} name${res.names.length === 1 ? '' : 's'}.`;
+    if (res.skipped) info += ` Skipped ${res.skipped} line${res.skipped === 1 ? '' : 's'} with no name.`;
+    $('cleanInfo').innerHTML = '';
+    $('cleanInfo').append(info);
+    if (res.dupNotes.length) {
+      const w = document.createElement('div');
+      w.className = 'warn';
+      w.textContent = 'Matching names were made different: ' + res.dupNotes.join('; ');
+      $('cleanInfo').appendChild(w);
+    }
+  }
+  function applyNames() {
+    const names = $('namesBox').value.split(/\r?\n/).map(s => s.replace(/,/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    listTitle = $('titleBox').value.trim();
+    setNames(names);
+    history.replaceState(null, '', '#' + buildHash(allNames, listTitle));
+    updateNewTabLink();
+    showLink();
+  }
+  function copyLink() {
+    const box = $('linkBox');
+    const done = () => $('copyMsg').textContent = 'Copied!';
+    const fallback = () => {
+      box.focus(); box.select();
+      try { document.execCommand('copy') ? done() : ($('copyMsg').textContent = 'Press Ctrl+C to copy.'); }
+      catch (e) { $('copyMsg').textContent = 'Press Ctrl+C to copy.'; }
+    };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(box.value).then(done, fallback);
+    else fallback();
+  }
+
+  function setNames(names) {
+    allNames = names.slice();
+    wheelNames = names.slice();
+    removed = [];
+    $('title').textContent = listTitle || 'Name Picker';
+    document.title = (listTitle ? listTitle + ' – ' : '') + 'Name Picker';
+    const has = allNames.length > 0;
+    $('emptyState').style.display = has ? 'none' : 'block';
+    document.querySelectorAll('.panel').forEach(p => p.style.visibility = has ? '' : 'hidden');
+    $('boxes').innerHTML = ''; $('groups').innerHTML = '';
+    refreshWheelUI();
+  }
+  function updateNewTabLink() { $('newTab').href = location.href; }
+
+  // ---------- Wire up ----------
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === t));
+    document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + t.dataset.tab));
+    if (t.dataset.tab === 'wheel') drawWheel();
+  });
+  $('spinBtn').onclick = spin;
+  canvas.onclick = spin;
+  $('removeBtn').onclick = () => { removeName(lastPicked); $('resultOverlay').classList.remove('show'); };
+  $('keepBtn').onclick = () => $('resultOverlay').classList.remove('show');
+  $('undoBtn').onclick = () => { if (removed.length) restoreName(removed[removed.length - 1]); };
+  $('resetBtn').onclick = () => { wheelNames = allNames.slice(); removed = []; refreshWheelUI(); };
+  $('pickBtn').onclick = pickStudents;
+  $('groupBtn').onclick = makeGroups;
+  $('setupBtn').onclick = openSetup;
+  $('emptySetup').onclick = openSetup;
+  $('closeSetup').onclick = () => $('setupOverlay').classList.remove('show');
+  $('cleanBtn').onclick = cleanUp;
+  $('makeLinkBtn').onclick = applyNames;
+  $('copyBtn').onclick = copyLink;
+  $('muteBtn').onclick = () => {
+    muted = !muted;
+    $('muteBtn').textContent = muted ? '🔇 Muted' : '🔊 Sound';
+  };
+  window.addEventListener('resize', drawWheel);
+  window.addEventListener('hashchange', () => {
+    const l = readLink(); listTitle = l.title; setNames(l.names); updateNewTabLink();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { $('resultOverlay').classList.remove('show'); }
+  });
+
+  // ---------- Start ----------
+  const initial = readLink();
+  listTitle = initial.title;
+  setNames(initial.names);
+  updateNewTabLink();
+})();
+</script>
+</body>
+</html>
