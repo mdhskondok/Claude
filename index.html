@@ -272,7 +272,8 @@
     <div class="link-out" id="linkOut" style="display:none">
       <p class="step">4. Your Google Sites code (names are built in)</p>
       <textarea id="linkBox" readonly style="height:90px;font-family:monospace;font-size:0.8rem"></textarea>
-      <div style="margin-top:8px"><button class="primary" id="copyBtn">Copy code</button> <span class="note" id="copyMsg"></span></div>
+      <div style="margin-top:8px"><button class="primary" id="downloadBtn">⬇ Download file</button> <button class="primary" id="copyBtn">Copy code</button> <span class="note" id="copyMsg"></span></div>
+      <p class="note"><b>Download file</b> saves a copy with these names inside, e.g. "Period 3 name picker.html". Open it in Chrome any time to use it or change it. (Downloads may not work inside Google Sites. If nothing happens there, use Copy code.)</p>
       <p class="note">In Google Sites: click the picker, choose <b>Edit</b> (pencil) and replace the code — or for a new class, <b>Insert → Embed → Embed code</b> — then paste and click <b>Next → Insert</b>. Drag the box bigger, then <b>Publish</b>. Make one picker per class.</p>
     </div>
   </div>
@@ -675,6 +676,16 @@
     setNames(names);
     showLink();
   }
+  function downloadFile() {
+    const base = (listTitle || 'Class').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'Class';
+    const blob = new Blob([$('linkBox').value], { type: 'text/html' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = base + ' name picker.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    $('copyMsg').textContent = 'Downloading "' + a.download + '"…';
+  }
   function copyLink() {
     const box = $('linkBox');
     const done = () => $('copyMsg').textContent = 'Copied!';
@@ -720,6 +731,7 @@
   $('cleanBtn').onclick = cleanUp;
   $('makeLinkBtn').onclick = applyNames;
   $('copyBtn').onclick = copyLink;
+  $('downloadBtn').onclick = downloadFile;
   $('muteBtn').onclick = () => {
     muted = !muted;
     $('muteBtn').textContent = muted ? '🔇 Muted' : '🔊 Sound';
