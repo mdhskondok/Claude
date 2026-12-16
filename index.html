@@ -534,18 +534,18 @@
     const within = (0.15 + Math.random() * 0.7) * seg;
     // pointer angle (-90°) should land at target*seg + within
     let finalRot = -Math.PI / 2 - (target * seg + within);
-    const turns = 5 + Math.floor(Math.random() * 3);
+    const turns = 3 + Math.floor(Math.random() * 2);
     while (finalRot < rotation + turns * Math.PI * 2) finalRot += Math.PI * 2;
     const start = rotation, dist = finalRot - start;
-    const dur = 5200 + Math.random() * 1200;
+    const dur = 1040 + Math.random() * 240; // about 1 second (5x faster than before)
     const t0 = performance.now();
-    let lastIdx = indexAtPointer(start);
+    let lastIdx = indexAtPointer(start), lastTickAt = 0;
     function frame(now) {
       const t = Math.min(1, (now - t0) / dur);
       const e = 1 - Math.pow(1 - t, 4);
       rotation = start + dist * e;
       const idx = indexAtPointer(rotation);
-      if (idx !== lastIdx) { tick(); lastIdx = idx; }
+      if (idx !== lastIdx) { if (now - lastTickAt > 30) { tick(); lastTickAt = now; } lastIdx = idx; }
       drawWheel();
       if (t < 1) requestAnimationFrame(frame);
       else {
