@@ -138,6 +138,19 @@
   .group ul { margin: 0; padding-left: 20px; font-size: 1.2rem; }
   .group li { margin: 3px 0; }
 
+  /* Seating grid */
+  .front { text-align: center; font-weight: 700; color: var(--muted); letter-spacing: .1em;
+    border: 2px dashed var(--line); border-radius: 10px; padding: 6px; margin: 0 auto 12px; max-width: 420px; }
+  .seat-grid { display: grid; gap: 10px; margin: 0 auto; }
+  .seat {
+    background: var(--card); border: 2px solid var(--accent); border-radius: 12px;
+    min-height: 62px; display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 8px 6px; font-weight: 700; font-size: clamp(0.9rem, 1.8vw, 1.35rem); word-break: break-word;
+    animation: pop .3s ease-out both;
+  }
+  .seat.vacant { border-style: dashed; border-color: var(--line); background: transparent; color: var(--line); font-weight: 400; }
+  .grid-warn { text-align: center; margin-top: 14px; }
+
   /* Setup */
   .setup-card {
     background: var(--card); border-radius: 20px; padding: 22px; width: min(900px, 96vw);
@@ -169,6 +182,7 @@
     <button class="tab active" data-tab="wheel">Wheel</button>
     <button class="tab" data-tab="pick">Pick Students</button>
     <button class="tab" data-tab="groups">Groups</button>
+    <button class="tab" data-tab="grid">Seating Grid</button>
   </div>
   <div class="spacer"></div>
   <button class="icon-btn" id="muteBtn" title="Sound on/off">🔊 Sound</button>
@@ -238,6 +252,26 @@
       <button class="primary" id="groupBtn">Make groups</button>
     </div>
     <div class="groups" id="groups"></div>
+  </section>
+
+  <!-- SEATING GRID -->
+  <section class="panel" id="panel-grid">
+    <div class="controls">
+      <label>Grid of</label>
+      <input type="number" id="gridCols" min="1" max="20" value="6">
+      <label>columns ×</label>
+      <input type="number" id="gridRows" min="1" max="20" value="5">
+      <label>rows from</label>
+      <select id="gridSource">
+        <option value="all">the whole class</option>
+        <option value="wheel">names still on the wheel</option>
+      </select>
+      <button id="gridFit" title="Pick a size that fits everyone">Fit class</button>
+      <button class="primary" id="gridBtn">Make grid</button>
+    </div>
+    <div class="front">FRONT OF ROOM</div>
+    <div class="seat-grid" id="seatGrid"></div>
+    <div class="grid-warn" id="gridWarn"></div>
   </section>
 </main>
 
@@ -637,6 +671,45 @@
     chime();
   }
 
+  // ---------- Seating grid ----------
+  function clampNum(id, lo, hi) {
+    const v = Math.max(lo, Math.min(hi, parseInt($(id).value, 10) || lo));
+    $(id).value = v; return v;
+  }
+  function makeSeatGrid() {
+    const cols = clampNum('gridCols', 1, 20), rows = clampNum('gridRows', 1, 20);
+    const pool = shuffle(source('gridSource'));
+    const grid = $('seatGrid'), warn = $('gridWarn');
+    grid.innerHTML = ''; warn.innerHTML = '';
+    if (!pool.length) { warn.innerHTML = '<p class="muted">No names to seat.</p>'; return; }
+    ctx();
+    const seats = cols * rows;
+    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    grid.style.maxWidth = Math.min(cols * 190, 1400) + 'px';
+    for (let i = 0; i < seats; i++) {
+      const d = document.createElement('div');
+      const name = pool[i];
+      d.className = 'seat' + (name ? '' : ' vacant');
+      d.textContent = name || 'empty';
+      d.style.animationDelay = Math.min(i * 0.02, 0.8) + 's';
+      grid.appendChild(d);
+    }
+    if (pool.length > seats) {
+      const extra = pool.slice(seats);
+      const p = document.createElement('p');
+      p.className = 'warn';
+      p.textContent = `Not enough seats. Add rows or columns, or click "Fit class". ${extra.length} student${extra.length === 1 ? '' : 's'} left over: ` + extra.join(', ');
+      warn.appendChild(p);
+    }
+    chime();
+  }
+  function fitGrid() {
+    const n = source('gridSource').length;
+    if (!n) return;
+    const cols = clampNum('gridCols', 1, 20);
+    $('gridRows').value = Math.min(20, Math.ceil(n / cols));
+  }
+
   // ---------- Classes ----------
   function loadBuiltIn() {
     let list = Array.isArray(BUILT_IN.classes) ? BUILT_IN.classes : [];
@@ -679,6 +752,7 @@
     $('emptyState').style.display = has ? 'none' : 'block';
     document.querySelectorAll('.panel').forEach(p => p.style.visibility = has ? '' : 'hidden');
     $('boxes').innerHTML = ''; $('groups').innerHTML = '';
+    $('seatGrid').innerHTML = ''; $('gridWarn').innerHTML = '';
     refreshClassMenus();
     if (c) remember(c.title);
     refreshWheelUI();
@@ -804,6 +878,8 @@
   $('resetBtn').onclick = () => { wheelNames = allNames.slice(); removed = []; refreshWheelUI(); };
   $('pickBtn').onclick = pickStudents;
   $('groupBtn').onclick = makeGroups;
+  $('gridBtn').onclick = makeSeatGrid;
+  $('gridFit').onclick = fitGrid;
   $('setupBtn').onclick = openSetup;
   $('emptySetup').onclick = openSetup;
   $('closeSetup').onclick = () => $('setupOverlay').classList.remove('show');
