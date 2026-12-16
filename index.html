@@ -165,7 +165,7 @@
   </div>
   <div class="spacer"></div>
   <button class="icon-btn" id="muteBtn" title="Sound on/off">🔊 Sound</button>
-  <a id="newTab" target="_blank" rel="noopener"><button class="icon-btn" title="Open full screen in a new tab">⛶ New tab</button></a>
+  <button class="icon-btn" id="fsBtn" title="Full screen">⛶ Full screen</button>
   <button class="icon-btn" id="setupBtn">⚙ Setup</button>
 </header>
 
@@ -266,20 +266,25 @@
     <p class="step" style="margin-top:14px">3. Name this list (optional)</p>
     <input type="text" id="titleBox" placeholder="e.g. Period 3">
     <div class="controls" style="justify-content:flex-start;margin-top:14px">
-      <button class="primary" id="makeLinkBtn">Use these names &amp; make link</button>
+      <button class="primary" id="makeLinkBtn">Use these names &amp; make Google Sites code</button>
       <button id="closeSetup">Close</button>
     </div>
     <div class="link-out" id="linkOut" style="display:none">
-      <p class="step">4. Your link</p>
-      <input type="text" id="linkBox" readonly>
-      <div style="margin-top:8px"><button id="copyBtn">Copy link</button> <span class="note" id="copyMsg"></span></div>
-      <p class="note">In Google Sites: <b>Insert → Embed → By URL</b>, paste this link, and choose <b>Whole page</b>. Make one link per class.</p>
+      <p class="step">4. Your Google Sites code (names are built in)</p>
+      <textarea id="linkBox" readonly style="height:90px;font-family:monospace;font-size:0.8rem"></textarea>
+      <div style="margin-top:8px"><button class="primary" id="copyBtn">Copy code</button> <span class="note" id="copyMsg"></span></div>
+      <p class="note">In Google Sites: click the picker, choose <b>Edit</b> (pencil) and replace the code — or for a new class, <b>Insert → Embed → Embed code</b> — then paste and click <b>Next → Insert</b>. Drag the box bigger, then <b>Publish</b>. Make one picker per class.</p>
     </div>
   </div>
 </div>
 
 <script>
 (() => {
+  // Names saved inside this code (filled in by Setup → "make Google Sites code")
+  const BUILT_IN = /*LIST*/{"names":[],"title":""}/*ENDLIST*/;
+  // A clean copy of this page, taken before anything changes, used to make new code
+  const SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML + '\n';
+
   // ---------- State ----------
   let allNames = [];      // full class list
   let wheelNames = [];    // names currently on the wheel
@@ -642,8 +647,9 @@
     if (allNames.length) showLink();
   }
   function showLink() {
-    const url = location.origin + location.pathname + '#' + buildHash(allNames, listTitle);
-    $('linkBox').value = url;
+    const data = JSON.stringify({ names: allNames, title: listTitle }).replace(/</g, '\\u003c');
+    const code = SOURCE.replace(/\/\*LIST\*\/[\s\S]*?\/\*ENDLIST\*\//, () => '/*' + 'LIST*/' + data + '/*' + 'ENDLIST*/');
+    $('linkBox').value = code;
     $('linkOut').style.display = 'block';
     $('copyMsg').textContent = '';
   }
@@ -667,8 +673,6 @@
     const names = $('namesBox').value.split(/\r?\n/).map(s => s.replace(/,/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
     listTitle = $('titleBox').value.trim();
     setNames(names);
-    history.replaceState(null, '', '#' + buildHash(allNames, listTitle));
-    updateNewTabLink();
     showLink();
   }
   function copyLink() {
@@ -695,7 +699,6 @@
     $('boxes').innerHTML = ''; $('groups').innerHTML = '';
     refreshWheelUI();
   }
-  function updateNewTabLink() { $('newTab').href = location.href; }
 
   // ---------- Wire up ----------
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
@@ -723,17 +726,23 @@
   };
   window.addEventListener('resize', drawWheel);
   window.addEventListener('hashchange', () => {
-    const l = readLink(); listTitle = l.title; setNames(l.names); updateNewTabLink();
+    const l = readLink(); if (l.names.length) { listTitle = l.title; setNames(l.names); }
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { $('resultOverlay').classList.remove('show'); }
   });
 
   // ---------- Start ----------
-  const initial = readLink();
-  listTitle = initial.title;
-  setNames(initial.names);
-  updateNewTabLink();
+  const fromLink = readLink();
+  const initial = fromLink.names.length ? fromLink : BUILT_IN;
+  listTitle = initial.title || '';
+  setNames(initial.names || []);
+  if (!document.fullscreenEnabled) $('fsBtn').style.display = 'none';
+  $('fsBtn').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => { $('fsBtn').style.display = 'none'; });
+  };
+  document.addEventListener('fullscreenchange', drawWheel);
 })();
 </script>
 </body>
