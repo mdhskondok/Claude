@@ -47,6 +47,13 @@
   }
   .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   .spacer { flex: 1; }
+  .class-pick {
+    font-size: 1.15rem; font-weight: 700; padding: 7px 10px; border-radius: 10px;
+    border: 2px solid var(--accent); color: var(--ink); max-width: 260px;
+  }
+  .setup-classes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px;
+    padding: 12px; background: var(--bg); border-radius: 12px; }
+  .unsaved { background: #fff3bf; border: 1px solid #f59f00; border-radius: 10px; padding: 8px 12px; font-size: 0.92rem; margin: 10px 0; }
   button {
     font: inherit;
     cursor: pointer;
@@ -157,7 +164,7 @@
 <body>
 
 <header>
-  <h1 id="title">Name Picker</h1>
+  <select id="classPick" class="class-pick" title="Choose a class"></select>
   <div class="tabs">
     <button class="tab active" data-tab="wheel">Wheel</button>
     <button class="tab" data-tab="pick">Pick Students</button>
@@ -250,75 +257,65 @@
 <div class="overlay" id="setupOverlay">
   <div class="setup-card">
     <h2>Setup</h2>
-    <div class="setup-grid">
+    <div class="setup-classes">
+      <b>Class:</b>
+      <select id="editClass"></select>
+      <button id="newClassBtn">+ New class</button>
+      <button id="deleteClassBtn">Delete this class</button>
+    </div>
+    <p class="step">1. Class name</p>
+    <input type="text" id="titleBox" placeholder="e.g. Period 3">
+    <div class="setup-grid" style="margin-top:14px">
       <div>
-        <p class="step">1. Paste your roster</p>
+        <p class="step">2. Paste your roster</p>
         <textarea id="pasteBox" placeholder="Copy rows from your roster or gradebook and paste them here. Rows like:&#10;1  5044237  Smith, Jacob  11  F ...&#10;&#10;A plain list (one name per line) works too."></textarea>
         <div style="margin-top:8px"><button class="primary" id="cleanBtn">Clean up names →</button></div>
         <p class="note">Everything stays on this computer. Nothing you paste is sent anywhere.</p>
       </div>
       <div>
-        <p class="step">2. Check the names (one per line, edit freely)</p>
+        <p class="step">3. Check the names (one per line, edit freely)</p>
         <textarea id="namesBox" placeholder="Cleaned names appear here."></textarea>
         <p class="note" id="cleanInfo"></p>
       </div>
     </div>
-    <p class="step" style="margin-top:14px">3. Name this list (optional)</p>
-    <input type="text" id="titleBox" placeholder="e.g. Period 3">
-    <div class="controls" style="justify-content:flex-start;margin-top:14px">
-      <button class="primary" id="makeLinkBtn">Use these names &amp; make Google Sites code</button>
-      <button id="closeSetup">Close</button>
+    <div class="controls" style="justify-content:flex-start;margin-top:10px">
+      <button class="primary" id="saveClassBtn">Save this class</button>
+      <span class="note" id="saveMsg"></span>
     </div>
-    <div class="link-out" id="linkOut" style="display:none">
-      <p class="step">4. Your Google Sites code (names are built in)</p>
-      <textarea id="linkBox" readonly style="height:90px;font-family:monospace;font-size:0.8rem"></textarea>
-      <div style="margin-top:8px"><button class="primary" id="downloadBtn">⬇ Download file</button> <button class="primary" id="copyBtn">Copy code</button> <span class="note" id="copyMsg"></span></div>
-      <p class="note"><b>Download file</b> saves a copy with these names inside, e.g. "Period 3 name picker.html". Open it in Chrome any time to use it or change it. (Downloads may not work inside Google Sites. If nothing happens there, use Copy code.)</p>
-      <p class="note">In Google Sites: click the picker, choose <b>Edit</b> (pencil) and replace the code — or for a new class, <b>Insert → Embed → Embed code</b> — then paste and click <b>Next → Insert</b>. Drag the box bigger, then <b>Publish</b>. Make one picker per class.</p>
+    <div class="link-out">
+      <p class="step">4. Keep your classes</p>
+      <div class="unsaved" id="unsavedNote" style="display:none">You have changes that only exist on this page right now. Download the file or copy the code to keep them.</div>
+      <p class="note" id="classSummary"></p>
+      <div style="margin-top:8px">
+        <button class="primary" id="downloadBtn">⬇ Download file</button>
+        <button class="primary" id="copyBtn">Copy code</button>
+        <button id="closeSetup">Close</button>
+        <span class="note" id="copyMsg"></span>
+      </div>
+      <p class="note"><b>Download file</b> saves one file with all your classes inside. Open it in Chrome any time to use or change it. (Downloads may not work inside Google Sites; if nothing happens there, use Copy code.)</p>
+      <p class="note"><b>Copy code</b> is for Google Sites: edit your page, click the picker, choose <b>Edit</b> (pencil) and paste over the old code — or the first time, <b>Insert → Embed → Embed code</b>. Click <b>Next → Insert</b>, drag the box bigger, then <b>Publish</b>.</p>
+      <textarea id="linkBox" readonly style="position:absolute;left:-9999px;width:10px;height:10px" tabindex="-1" aria-hidden="true"></textarea>
     </div>
   </div>
 </div>
 
 <script>
 (() => {
-  // Names saved inside this code (filled in by Setup → "make Google Sites code")
-  const BUILT_IN = /*LIST*/{"names":[],"title":""}/*ENDLIST*/;
-  // A clean copy of this page, taken before anything changes, used to make new code
+  // Classes saved inside this code (filled in by Setup → Download file / Copy code)
+  const BUILT_IN = /*LIST*/{"classes":[]}/*ENDLIST*/;
+  // A clean copy of this page, taken before anything changes, used to make new copies
   const SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML + '\n';
 
   // ---------- State ----------
-  let allNames = [];      // full class list
+  let classes = [];       // [{ title, names }] plus page-only wheel state
+  let current = -1;       // index of the class shown on the page
+  let allNames = [];      // current class list
   let wheelNames = [];    // names currently on the wheel
   let removed = [];       // removed names, in order
-  let listTitle = '';
   let muted = false;
+  let unsaved = false;
 
   const $ = id => document.getElementById(id);
-
-  // ---------- Link format: #names=Jacob_S.,Josephine_N.&title=Period_3 ----------
-  function encodeName(s) {
-    return encodeURIComponent(s.replace(/,/g, ' ').trim().replace(/ /g, '_')).replace(/%2E/g, '.');
-  }
-  function decodeName(s) {
-    try { return decodeURIComponent(s).replace(/_/g, ' ').trim(); } catch (e) { return ''; }
-  }
-  function readLink() {
-    const raw = (location.hash.slice(1) || location.search.slice(1));
-    const out = { names: [], title: '' };
-    raw.split('&').forEach(part => {
-      const eq = part.indexOf('=');
-      if (eq < 0) return;
-      const key = part.slice(0, eq), val = part.slice(eq + 1);
-      if (key === 'names') out.names = val.split(',').map(decodeName).filter(Boolean);
-      if (key === 'title') out.title = decodeName(val);
-    });
-    return out;
-  }
-  function buildHash(names, title) {
-    let h = 'names=' + names.map(encodeName).join(',');
-    if (title) h += '&title=' + encodeName(title);
-    return h;
-  }
 
   // ---------- Roster cleanup ----------
   const SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v']);
@@ -640,19 +637,82 @@
     chime();
   }
 
-  // ---------- Setup ----------
-  function openSetup() {
-    $('namesBox').value = allNames.join('\n');
-    $('titleBox').value = listTitle;
-    $('setupOverlay').classList.add('show');
-    if (allNames.length) showLink();
+  // ---------- Classes ----------
+  function loadBuiltIn() {
+    let list = Array.isArray(BUILT_IN.classes) ? BUILT_IN.classes : [];
+    if (!list.length && Array.isArray(BUILT_IN.names) && BUILT_IN.names.length) list = [{ title: BUILT_IN.title || 'Class 1', names: BUILT_IN.names }];
+    classes = list.map(c => ({ title: String(c.title || 'Class'), names: (c.names || []).map(String) }));
   }
-  function showLink() {
-    const data = JSON.stringify({ names: allNames, title: listTitle }).replace(/</g, '\\u003c');
-    const code = SOURCE.replace(/\/\*LIST\*\/[\s\S]*?\/\*ENDLIST\*\//, () => '/*' + 'LIST*/' + data + '/*' + 'ENDLIST*/');
-    $('linkBox').value = code;
-    $('linkOut').style.display = 'block';
-    $('copyMsg').textContent = '';
+  function remember(title) { try { localStorage.setItem('namePickerLastClass', title); } catch (e) {} }
+  function recall() { try { return localStorage.getItem('namePickerLastClass'); } catch (e) { return null; } }
+
+  function fillSelect(sel, selected) {
+    sel.innerHTML = '';
+    classes.forEach((c, i) => {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = c.title + ' (' + c.names.length + ')';
+      sel.appendChild(o);
+    });
+    if (selected >= 0) sel.value = selected;
+  }
+  function refreshClassMenus() {
+    const pick = $('classPick');
+    pick.innerHTML = '';
+    classes.forEach((c, i) => {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = c.title;
+      pick.appendChild(o);
+    });
+    pick.style.display = classes.length ? '' : 'none';
+    if (current >= 0) pick.value = current;
+  }
+  function showClass(i) {
+    // keep the wheel state of the class we are leaving
+    if (current >= 0 && classes[current]) { classes[current].wheel = wheelNames; classes[current].removed = removed; }
+    current = (i >= 0 && i < classes.length) ? i : (classes.length ? 0 : -1);
+    const c = classes[current];
+    allNames = c ? c.names.slice() : [];
+    wheelNames = c && c.wheel ? c.wheel : allNames.slice();
+    removed = c && c.removed ? c.removed : [];
+    document.title = (c ? c.title + ' – ' : '') + 'Name Picker';
+    const has = allNames.length > 0;
+    $('emptyState').style.display = has ? 'none' : 'block';
+    document.querySelectorAll('.panel').forEach(p => p.style.visibility = has ? '' : 'hidden');
+    $('boxes').innerHTML = ''; $('groups').innerHTML = '';
+    refreshClassMenus();
+    if (c) remember(c.title);
+    refreshWheelUI();
+  }
+
+  // ---------- Setup ----------
+  let editing = -1; // class being edited in Setup (-1 = new class)
+  function openSetup() {
+    editClass(current >= 0 ? current : -1);
+    $('setupOverlay').classList.add('show');
+  }
+  function editClass(i) {
+    editing = i;
+    const c = classes[i];
+    $('titleBox').value = c ? c.title : '';
+    $('namesBox').value = c ? c.names.join('\n') : '';
+    $('pasteBox').value = '';
+    $('cleanInfo').textContent = '';
+    $('saveMsg').textContent = '';
+    fillSelect($('editClass'), i);
+    if (i < 0) {
+      const o = document.createElement('option');
+      o.value = -1; o.textContent = '(new class)';
+      $('editClass').appendChild(o); $('editClass').value = -1;
+    }
+    $('deleteClassBtn').disabled = i < 0;
+    updateSummary();
+  }
+  function updateSummary() {
+    $('classSummary').textContent = classes.length
+      ? 'This file will hold ' + classes.length + ' class' + (classes.length === 1 ? '' : 'es') + ': ' + classes.map(c => c.title).join(', ') + '.'
+      : 'No classes saved yet.';
+    $('unsavedNote').style.display = unsaved ? 'block' : 'none';
+    $('downloadBtn').disabled = $('copyBtn').disabled = !classes.length;
   }
   function cleanUp() {
     const text = $('pasteBox').value;
@@ -662,7 +722,7 @@
     let info = `Found ${res.names.length} name${res.names.length === 1 ? '' : 's'}.`;
     if (res.skipped) info += ` Skipped ${res.skipped} line${res.skipped === 1 ? '' : 's'} with no name.`;
     $('cleanInfo').innerHTML = '';
-    $('cleanInfo').append(info);
+    $('cleanInfo').append(info + ' Click "Save this class" when it looks right.');
     if (res.dupNotes.length) {
       const w = document.createElement('div');
       w.className = 'warn';
@@ -670,45 +730,63 @@
       $('cleanInfo').appendChild(w);
     }
   }
-  function applyNames() {
-    const names = $('namesBox').value.split(/\r?\n/).map(s => s.replace(/,/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
-    listTitle = $('titleBox').value.trim();
-    setNames(names);
-    showLink();
+  function saveClass() {
+    const names = $('namesBox').value.split(/\r?\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    let title = $('titleBox').value.replace(/\s+/g, ' ').trim();
+    if (!names.length) { $('saveMsg').textContent = 'Add some names first.'; return; }
+    if (!title) title = 'Class ' + (editing < 0 ? classes.length + 1 : editing + 1);
+    const clash = classes.findIndex((c, i) => i !== editing && c.title.toLowerCase() === title.toLowerCase());
+    if (clash >= 0) { $('saveMsg').textContent = 'Another class is already called "' + title + '". Pick a different name.'; return; }
+    if (editing < 0) { classes.push({ title, names }); editing = classes.length - 1; }
+    else classes[editing] = { title, names }; // fresh wheel for edited list
+    unsaved = true;
+    if (current === editing) current = -1; // don't keep old wheel state
+    showClass(editing);
+    editClass(editing);
+    $('saveMsg').textContent = 'Saved "' + title + '" (' + names.length + ' names).';
+  }
+  function deleteClass() {
+    if (editing < 0) return;
+    const btn = $('deleteClassBtn');
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = '1';
+      btn.textContent = 'Click again to delete "' + classes[editing].title + '"';
+      btn.classList.add('danger');
+      setTimeout(() => { delete btn.dataset.armed; btn.textContent = 'Delete this class'; btn.classList.remove('danger'); }, 4000);
+      return;
+    }
+    delete btn.dataset.armed; btn.textContent = 'Delete this class'; btn.classList.remove('danger');
+    classes.splice(editing, 1);
+    unsaved = true;
+    current = -1;
+    showClass(0);
+    editClass(classes.length ? 0 : -1);
+  }
+  function buildCode() {
+    const data = JSON.stringify({ classes: classes.map(c => ({ title: c.title, names: c.names })) }).replace(/</g, '\\u003c');
+    return SOURCE.replace(/\/\*LIST\*\/[\s\S]*?\/\*ENDLIST\*\//, () => '/*' + 'LIST*/' + data + '/*' + 'ENDLIST*/');
   }
   function downloadFile() {
-    const base = (listTitle || 'Class').replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'Class';
-    const blob = new Blob([$('linkBox').value], { type: 'text/html' });
+    const blob = new Blob([buildCode()], { type: 'text/html' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = base + ' name picker.html';
+    a.download = 'Name picker.html';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    $('copyMsg').textContent = 'Downloading "' + a.download + '"…';
+    unsaved = false; updateSummary();
+    $('copyMsg').textContent = 'Downloading "Name picker.html"…';
   }
   function copyLink() {
     const box = $('linkBox');
-    const done = () => $('copyMsg').textContent = 'Copied!';
+    box.value = buildCode();
+    const done = () => { $('copyMsg').textContent = 'Copied! Now paste it into Google Sites.'; unsaved = false; updateSummary(); };
     const fallback = () => {
       box.focus(); box.select();
-      try { document.execCommand('copy') ? done() : ($('copyMsg').textContent = 'Press Ctrl+C to copy.'); }
-      catch (e) { $('copyMsg').textContent = 'Press Ctrl+C to copy.'; }
+      try { document.execCommand('copy') ? done() : ($('copyMsg').textContent = 'Copy was blocked. Try Download file instead.'); }
+      catch (e) { $('copyMsg').textContent = 'Copy was blocked. Try Download file instead.'; }
     };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(box.value).then(done, fallback);
     else fallback();
-  }
-
-  function setNames(names) {
-    allNames = names.slice();
-    wheelNames = names.slice();
-    removed = [];
-    $('title').textContent = listTitle || 'Name Picker';
-    document.title = (listTitle ? listTitle + ' – ' : '') + 'Name Picker';
-    const has = allNames.length > 0;
-    $('emptyState').style.display = has ? 'none' : 'block';
-    document.querySelectorAll('.panel').forEach(p => p.style.visibility = has ? '' : 'hidden');
-    $('boxes').innerHTML = ''; $('groups').innerHTML = '';
-    refreshWheelUI();
   }
 
   // ---------- Wire up ----------
@@ -717,6 +795,7 @@
     document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + t.dataset.tab));
     if (t.dataset.tab === 'wheel') drawWheel();
   });
+  $('classPick').onchange = e => showClass(parseInt(e.target.value, 10));
   $('spinBtn').onclick = spin;
   canvas.onclick = spin;
   $('removeBtn').onclick = () => { removeName(lastPicked); $('resultOverlay').classList.remove('show'); };
@@ -728,8 +807,11 @@
   $('setupBtn').onclick = openSetup;
   $('emptySetup').onclick = openSetup;
   $('closeSetup').onclick = () => $('setupOverlay').classList.remove('show');
+  $('editClass').onchange = e => editClass(parseInt(e.target.value, 10));
+  $('newClassBtn').onclick = () => editClass(-1);
+  $('deleteClassBtn').onclick = deleteClass;
   $('cleanBtn').onclick = cleanUp;
-  $('makeLinkBtn').onclick = applyNames;
+  $('saveClassBtn').onclick = saveClass;
   $('copyBtn').onclick = copyLink;
   $('downloadBtn').onclick = downloadFile;
   $('muteBtn').onclick = () => {
@@ -737,18 +819,16 @@
     $('muteBtn').textContent = muted ? '🔇 Muted' : '🔊 Sound';
   };
   window.addEventListener('resize', drawWheel);
-  window.addEventListener('hashchange', () => {
-    const l = readLink(); if (l.names.length) { listTitle = l.title; setNames(l.names); }
-  });
+  window.addEventListener('beforeunload', e => { if (unsaved) { e.preventDefault(); e.returnValue = ''; } });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { $('resultOverlay').classList.remove('show'); }
   });
 
   // ---------- Start ----------
-  const fromLink = readLink();
-  const initial = fromLink.names.length ? fromLink : BUILT_IN;
-  listTitle = initial.title || '';
-  setNames(initial.names || []);
+  loadBuiltIn();
+  const last = recall();
+  const lastIdx = classes.findIndex(c => c.title === last);
+  showClass(lastIdx >= 0 ? lastIdx : 0);
   if (!document.fullscreenEnabled) $('fsBtn').style.display = 'none';
   $('fsBtn').onclick = () => {
     if (document.fullscreenElement) document.exitFullscreen();
