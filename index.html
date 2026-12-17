@@ -394,7 +394,9 @@
       const fields = line.split('\t');
       let found = null;
       for (const f of fields) {
-        const m = f.match(NAME_FIELD);
+        // ignore notes in (parentheses) or [brackets] and marker symbols like * # ^ †
+        const cleaned = f.replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, ' ').replace(/[*#^†‡~!@$%&+=|\\/<>?:;"0-9]/g, ' ');
+        const m = cleaned.match(NAME_FIELD);
         if (m && /[A-Za-zÀ-ÿ]{2}/.test(m[1])) { found = makeEntry(m[2], m[1]); break; }
       }
       if (found) entries.push(found);
